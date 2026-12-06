@@ -12,5 +12,6 @@ namespace AudioDecode::Internal
 {
 
 std::unique_ptr<Decoder> OpenVorbis(std::unique_ptr<File> file);
+std::unique_ptr<Decoder> OpenWav(std::unique_ptr<File> file);
 
 }

@@ -1,13 +1,19 @@
 file(GLOB_RECURSE SOURCES *.cpp *.h)
 
-# libogg and libvorbis (copied in deps/, see their README.md files), built into the library
+# libogg, libvorbis and dr_wav (copied in deps/, see their README.md files), built into the library
 set(OGG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../deps/libogg)
 set(VORBIS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../deps/libvorbis)
+set(DRLIBS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../deps/dr_libs)
 
 set(OGG_SOURCES ${OGG_DIR}/src/bitwise.c ${OGG_DIR}/src/framing.c)
 file(GLOB VORBIS_SOURCES ${VORBIS_DIR}/lib/*.c)
+# dr_wav is a single header; its implementation is compiled in Internal/DrWav.c, with the codecs
+set(DRWAV_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Internal/DrWav.c ${DRLIBS_DIR}/dr_wav.h)
 
-set(CODEC_INCLUDES ${OGG_DIR}/include ${VORBIS_DIR}/include)
+set(CODEC_INCLUDES ${OGG_DIR}/include ${VORBIS_DIR}/include ${DRLIBS_DIR})
+
+# dr_wav without its stdio functions: AudioDecode gives it file callbacks
+set(CODEC_DEFINITIONS DR_WAV_NO_STDIO)
 
 # Hidden symbols: a shared library or plugin built with AudioDecode doesn't export its code or the codecs', which would
 # clash with another copy loaded in the same process (plugins in a DAW). Keep it so.
@@ -27,9 +33,10 @@ function(audiodecode_set_properties name)
 endfunction()
 
 # The codecs, a target of their own: they're copied unchanged, so their warnings aren't ours to fix
-add_library(AudioDecodeCodecs OBJECT ${OGG_SOURCES} ${VORBIS_SOURCES})
+add_library(AudioDecodeCodecs OBJECT ${OGG_SOURCES} ${VORBIS_SOURCES} ${DRWAV_SOURCES})
 
 target_include_directories(AudioDecodeCodecs PRIVATE ${CODEC_INCLUDES})
+target_compile_definitions(AudioDecodeCodecs PRIVATE ${CODEC_DEFINITIONS})
 target_compile_options(AudioDecodeCodecs PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
 
 audiodecode_set_properties(AudioDecodeCodecs)
@@ -43,7 +50,7 @@ target_include_directories(AudioDecode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # The codecs' headers stay private: nothing in AudioDecode's own headers includes them
 target_include_directories(AudioDecode PRIVATE ${CODEC_INCLUDES})
 # vorbisfile.h's static callbacks unused (AudioDecode passes its own)
-target_compile_definitions(AudioDecode PRIVATE OV_EXCLUDE_STATIC_CALLBACKS)
+target_compile_definitions(AudioDecode PRIVATE OV_EXCLUDE_STATIC_CALLBACKS ${CODEC_DEFINITIONS})
 
 audiodecode_set_properties(AudioDecode)
 
@@ -54,3 +61,4 @@ endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SOURCES})
 source_group(libogg FILES ${OGG_SOURCES})
 source_group(libvorbis FILES ${VORBIS_SOURCES})
+source_group(dr_wav FILES ${DRWAV_SOURCES})

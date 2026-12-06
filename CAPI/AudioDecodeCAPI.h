@@ -38,7 +38,8 @@ typedef enum AudioDecodeResult
 
 typedef enum AudioDecodeFormat
 {
-	AUDIODECODE_FORMAT_VORBIS = 0
+	AUDIODECODE_FORMAT_VORBIS = 0,
+	AUDIODECODE_FORMAT_WAV = 1
 } AudioDecodeFormat;
 
 typedef struct AudioDecodeDecoder AudioDecodeDecoder;

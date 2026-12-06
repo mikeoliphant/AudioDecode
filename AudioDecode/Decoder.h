@@ -3,7 +3,8 @@
 // Decoder: reads an audio file as 32-bit float samples, interleaved by frame (for stereo: left, right, left, right ...).
 //
 // Decoder::Open() chooses the format from the file's first bytes (its name doesn't matter) and throws DecodeError if
-// the file can't be decoded: missing, unreadable, not a supported format, or damaged. Supported: Ogg Vorbis.
+// the file can't be decoded: missing, unreadable, not a supported format, or damaged. Supported: Ogg Vorbis; WAV
+// (RIFF, RIFX, RF64 and Wave64 files: PCM of 1 to 64 bits, 32 and 64-bit float, A-law, mu-law, MS and IMA ADPCM).
 //
 // The sample rate, channel count and length are known as soon as the file is open. Read() then gives the frames in
 // order, and Seek() moves to any frame. DecodeFile() reads a whole file in one call.
@@ -12,7 +13,8 @@
 // gain, where that matters.
 //
 // Channels are in the file's own order. For more than two channels that order depends on the format (Vorbis: 3 is
-// left, center, right; 5.1 is front left, center, front right, rear left, rear right, LFE).
+// left, center, right; 5.1 is front left, center, front right, rear left, rear right, LFE. WAV: as stored, usually
+// front left, front right, center, LFE, then the rest).
 //
 // A Decoder is used from one thread at a time.
 
@@ -36,7 +38,8 @@ public:
 
 enum class Format
 {
-	Vorbis
+	Vorbis,
+	Wav
 };
 
 class Decoder

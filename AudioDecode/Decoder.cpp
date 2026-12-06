@@ -19,8 +19,16 @@ std::unique_ptr<Decoder> Decoder::Open(const std::filesystem::path& path)
 	if (!file->Seek(0, SEEK_SET))
 		throw DecodeError("Can't read " + Internal::PathToUtf8(path));
 
-	if ((magicSize == 4) && (memcmp(magic, "OggS", 4) == 0))
-		return Internal::OpenVorbis(std::move(file));
+	if (magicSize == 4)
+	{
+		if (memcmp(magic, "OggS", 4) == 0)
+			return Internal::OpenVorbis(std::move(file));
+
+		// RIFF and RIFX (big-endian) WAV, RF64, and Wave64 (its GUID starts with "riff")
+		if ((memcmp(magic, "RIFF", 4) == 0) || (memcmp(magic, "RIFX", 4) == 0) || (memcmp(magic, "RF64", 4) == 0) ||
+			(memcmp(magic, "riff", 4) == 0))
+			return Internal::OpenWav(std::move(file));
+	}
 
 	throw DecodeError("Not a supported audio format: " + Internal::PathToUtf8(path));
 }

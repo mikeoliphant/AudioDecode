@@ -111,6 +111,9 @@ AUDIODECODE_CAPI AudioDecodeFormat audiodecode_get_format(const AudioDecodeDecod
 	{
 		case AudioDecode::Format::Vorbis:
 			return AUDIODECODE_FORMAT_VORBIS;
+
+		case AudioDecode::Format::Wav:
+			return AUDIODECODE_FORMAT_WAV;
 	}
 
 	return AUDIODECODE_FORMAT_VORBIS;
