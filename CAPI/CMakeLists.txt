@@ -21,3 +21,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_link_options(audiodecode-capi PRIVATE "LINKER:--version-script=${map}" -static-libstdc++ -static-libgcc)
 	set_property(TARGET audiodecode-capi APPEND PROPERTY LINK_DEPENDS ${map})
 endif()
+
+# macOS: the same, from audiodecode-capi.exports (C names carry a leading underscore there). The C++ runtime is the
+# system's libc++, part of the OS, so nothing is linked in.
+if(APPLE)
+	set(exports ${CMAKE_CURRENT_SOURCE_DIR}/audiodecode-capi.exports)
+
+	target_link_options(audiodecode-capi PRIVATE "LINKER:-exported_symbols_list,${exports}")
+	set_property(TARGET audiodecode-capi APPEND PROPERTY LINK_DEPENDS ${exports})
+endif()

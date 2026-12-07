@@ -8,17 +8,18 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
-  <!-- The NuGet package. <Version> is AudioDecode's one version: the root CMakeLists reads it (the C API reports it). -->
+  <!-- The NuGet package. <Version> is AudioDecode's one version: the root CMakeLists reads it (the C API reports it), and
+       release.yml tags it v<Version>. -->
   <PropertyGroup>
     <Version>0.1.0-preview.1</Version>
     <Authors>Mike Oliphant</Authors>
     <Copyright>Copyright © Mike Oliphant</Copyright>
-    <Description>Audio file decoding for .NET: Ogg Vorbis to float samples, with exact lengths and seeking, in native code (libvorbis) behind a C# API.</Description>
+    <Description>Audio file decoding for .NET: Ogg Vorbis and WAV to float samples, with exact lengths and seeking, in native code (libvorbis, dr_wav) behind a C# API.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/mikeoliphant/AudioDecode</PackageProjectUrl>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>audio;decoder;ogg;vorbis</PackageTags>
+    <PackageTags>audio;decoder;ogg;vorbis;wav</PackageTags>
     <!-- The doc comments, for IntelliSense; constructors, Dispose(), enum values and constants without one don't warn -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -33,7 +34,8 @@
     <None Include="$(MSBuildThisFileDirectory)../../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
-  <!-- The package's native libraries: every platform's, staged in bin/runtimes/<rid>/native/, packed as they are in
+  <!-- The package's native libraries: every platform's, staged in bin/runtimes/<rid>/native/ (CI downloads each
+       platform's build there), packed as they are in
        runtimes/, where .NET finds them for the platform it runs on. -->
   <ItemGroup>
     <None Include="bin/runtimes/**/*" Pack="true" PackagePath="runtimes/" Visible="false" />

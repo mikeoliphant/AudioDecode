@@ -10,7 +10,16 @@ if(NOT AUDIODECODE_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
 	message(FATAL_ERROR "No <Version> like 0.1.0 in CSharp/AudioDecode/AudioDecode.csproj")
 endif()
 
-project(AudioDecode VERSION ${CMAKE_MATCH_1} LANGUAGES C CXX)
+set(AUDIODECODE_VERSION_NUMBERS ${CMAKE_MATCH_1})
+
+# macOS: the oldest version the library runs on, 11.0 (as AudioDsp's; std::filesystem needs 10.15 or newer); without it
+# it'd need the build machine's. Before project(), which reads it. Only when built on its own: a project that includes
+# AudioDecode chooses its own.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+endif()
+
+project(AudioDecode VERSION ${AUDIODECODE_VERSION_NUMBERS} LANGUAGES C CXX)
 
 # The C API (CAPI/) for C# and other languages: a shared library. On by default when AudioDecode is built on its own,
 # off when another project includes it.
