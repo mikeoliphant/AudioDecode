@@ -83,7 +83,7 @@ jobs:
         if-no-files-found: error
 
   # The package as a consumer uses it, on each platform: the smoke test program, referencing it, decodes its Ogg Vorbis
-  # tone and a WAV, run from its build output and from a platform-specific publish
+  # and MP3 tones and WAVs, run from its build output and from a platform-specific publish
   smoke:
     name: Try the package (${{ matrix.rid }})
     needs: pack
@@ -148,6 +148,7 @@ jobs:
           <ItemGroup>
             <PackageReference Include="AudioDecode" Version="$version" />
             <None Include="tone.ogg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+            <None Include="tone.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
           </ItemGroup>
         </Project>
         EOF
@@ -172,8 +173,8 @@ jobs:
         </configuration>
         EOF
 
-        # The same program (and its tone) the native job runs against the CMake build
-        cp ../src/CSharp/AudioDecode.SmokeTest/Program.cs ../src/CSharp/AudioDecode.SmokeTest/tone.ogg .
+        # The same program (and its tones) the native job runs against the CMake build
+        cp ../src/CSharp/AudioDecode.SmokeTest/Program.cs ../src/CSharp/AudioDecode.SmokeTest/tone.ogg ../src/CSharp/AudioDecode.SmokeTest/tone.mp3 .
 
         dotnet build -c Release
         dotnet bin/Release/net10.0/Smoke.dll

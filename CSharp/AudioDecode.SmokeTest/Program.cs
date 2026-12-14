@@ -1,7 +1,8 @@
-// A quick check that the C# wrapper loads the native library and that it decodes and writes: tone.ogg (1 s, 44.1 kHz
-// stereo, a 440 Hz sine at half scale on the left, silence on the right; made with ffmpeg's libvorbis), a WAV this
-// program writes by hand, WAVs written by WavWriter in each format, and missing files. CI runs it on every platform against the CMake build (this project) and against the NuGet
-// package (package.yml's smoke job builds this file in a consumer project, with tone.ogg).
+// A quick check that the C# wrapper loads the native library and that it decodes and writes: tone.ogg and tone.mp3 (1 s,
+// 44.1 kHz stereo, a 440 Hz sine at half scale on the left, silence on the right; made with ffmpeg's libvorbis and
+// libmp3lame), a WAV this program writes by hand, WAVs written by WavWriter in each format, and missing files. CI runs
+// it on every platform against the CMake build (this project) and against the NuGet package (package.yml's smoke job
+// builds this file in a consumer project, with the tones).
 using AudioDecode;
 
 int failures = 0;
@@ -18,24 +19,24 @@ void Check(bool ok, string what)
 
 Console.WriteLine($"AudioDecode {AudioDecoder.LibraryVersion}");
 
-// Ogg Vorbis: the header, the whole decode, then a seek
-float[] ogg;
-
-using (var decoder = new AudioDecoder(Path.Combine(AppContext.BaseDirectory, "tone.ogg")))
+// A tone file: the header, the whole decode, then a seek. Returns the samples.
+float[] CheckTone(string name, AudioFormat format)
 {
-    Console.WriteLine($"tone.ogg: {decoder.Format}, {decoder.SampleRate} Hz, {decoder.Channels} channels, {decoder.NumFrames} frames");
+    using var decoder = new AudioDecoder(Path.Combine(AppContext.BaseDirectory, name));
 
-    Check(decoder.Format == AudioFormat.Vorbis, "tone.ogg is Vorbis");
-    Check(decoder.SampleRate == 44100, "tone.ogg is 44100 Hz");
-    Check(decoder.Channels == 2, "tone.ogg is stereo");
-    Check(decoder.NumFrames == 44100, "tone.ogg is 44100 frames");
+    Console.WriteLine($"{name}: {decoder.Format}, {decoder.SampleRate} Hz, {decoder.Channels} channels, {decoder.NumFrames} frames");
 
-    ogg = new float[(decoder.NumFrames + 1) * decoder.Channels];
+    Check(decoder.Format == format, $"{name} is {format}");
+    Check(decoder.SampleRate == 44100, $"{name} is 44100 Hz");
+    Check(decoder.Channels == 2, $"{name} is stereo");
+    Check(decoder.NumFrames == 44100, $"{name} is 44100 frames");
 
-    int frames = decoder.Read(ogg);
+    float[] samples = new float[(decoder.NumFrames + 1) * decoder.Channels];
 
-    Check(frames == decoder.NumFrames, $"read all of tone.ogg ({frames} frames)");
-    Check(decoder.Read(ogg) == 0, "nothing past the end of tone.ogg");
+    int frames = decoder.Read(samples);
+
+    Check(frames == decoder.NumFrames, $"read all of {name} ({frames} frames)");
+    Check(decoder.Read(samples) == 0, $"nothing past the end of {name}");
 
     // The left channel: rising zero crossings count the cycles; the level of a half-scale sine
     int crossings = 0;
@@ -44,33 +45,41 @@ using (var decoder = new AudioDecoder(Path.Combine(AppContext.BaseDirectory, "to
 
     for (int i = 0; i < frames; i++)
     {
-        float left = ogg[i * 2];
+        float left = samples[i * 2];
 
-        if ((i > 0) && (ogg[(i - 1) * 2] < 0) && (left >= 0))
+        if ((i > 0) && (samples[(i - 1) * 2] < 0) && (left >= 0))
             crossings++;
 
         leftSquares += left * left;
-        rightSquares += ogg[(i * 2) + 1] * ogg[(i * 2) + 1];
+        rightSquares += samples[(i * 2) + 1] * samples[(i * 2) + 1];
     }
 
     double leftRms = Math.Sqrt(leftSquares / frames);
     double rightRms = Math.Sqrt(rightSquares / frames);
 
-    Console.WriteLine($"tone.ogg: {crossings} cycles, left RMS {leftRms:F3}, right RMS {rightRms:F5}");
+    Console.WriteLine($"{name}: {crossings} cycles, left RMS {leftRms:F3}, right RMS {rightRms:F5}");
 
-    Check(Math.Abs(crossings - 440) <= 2, "440 cycles on the left");
-    Check(Math.Abs(leftRms - (0.5 / Math.Sqrt(2))) < 0.02, "a half-scale sine on the left");
-    Check(rightRms < 0.001, "silence on the right");
+    Check(Math.Abs(crossings - 440) <= 2, $"440 cycles on the left of {name}");
+    Check(Math.Abs(leftRms - (0.5 / Math.Sqrt(2))) < 0.02, $"a half-scale sine on the left of {name}");
+    Check(rightRms < 0.001, $"silence on the right of {name}");
 
     // A seek gives the same samples as the whole decode
     float[] block = new float[1024 * 2];
 
     decoder.Seek(22050);
 
-    Check(decoder.Position == 22050, "the position after a seek");
-    Check(decoder.Read(block) == 1024, "a read after a seek");
-    Check(block.AsSpan().SequenceEqual(ogg.AsSpan(22050 * 2, block.Length)), "the samples after a seek");
+    Check(decoder.Position == 22050, $"the position after a seek in {name}");
+    Check(decoder.Read(block) == 1024, $"a read after a seek in {name}");
+    Check(block.AsSpan().SequenceEqual(samples.AsSpan(22050 * 2, block.Length)), $"the samples after a seek in {name}");
+
+    return samples;
 }
+
+// Ogg Vorbis (libvorbis) and MP3 (LAME, gapless: exactly 44,100 frames only if its LAME tag's delay and padding are
+// trimmed)
+float[] ogg = CheckTone("tone.ogg", AudioFormat.Vorbis);
+
+CheckTone("tone.mp3", AudioFormat.Mp3);
 
 // WAV: 16-bit stereo, decoded exactly (dr_wav scales by 1/32768)
 string wavPath = Path.Combine(Path.GetTempPath(), $"AudioDecode.SmokeTest-{Environment.ProcessId}.wav");
