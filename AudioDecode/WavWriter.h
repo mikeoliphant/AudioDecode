@@ -71,6 +71,11 @@ public:
 	// far stays as it is, still open. WriteError if they can't be written: the file is deleted, and the writer closed.
 	void Write(std::span<const float> samples);
 
+	// Appends samples already in the file's format, written as they are: interleaved, little-endian 16 or 24-bit
+	// signed integers (2 or 3 bytes each) or 32-bit floats. Throws as Write() does; std::invalid_argument for a byte
+	// count that isn't a whole number of frames.
+	void WriteRaw(std::span<const uint8_t> bytes);
+
 	size_t GetNumChannels() const;
 
 	// The frames written so far

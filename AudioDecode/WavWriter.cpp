@@ -147,6 +147,35 @@ struct WavFileWriter::State
 
 	std::vector<uint8_t> Buffer;
 
+	// Throws unless the writer is open and the file has room for size more bytes
+	void CheckWrite(uint64_t size)
+	{
+		if (!OutputFile)
+			throw std::logic_error("The WAV file is closed");
+
+		if (size > (maxDataBytes - Wav.dataChunkDataSize))
+			throw WriteError(TooLarge(Name));
+	}
+
+	// Writes bytes in the file's format; if that fails, deletes the file, closes the writer and throws
+	void WriteBytes(const uint8_t* data, size_t size)
+	{
+		bool ok = (drwav_write_raw(&Wav, size, data) == size);
+
+		ok &= !SeekFailed;
+
+		if (ok)
+			return;
+
+		drwav_uninit(&Wav);
+
+		OutputFile.reset();
+
+		RemoveFile(Path);
+
+		throw WriteError("Can't write " + Name);
+	}
+
 	static size_t WriteCallback(void* target, const void* data, size_t size)
 	{
 		return static_cast<State*>(target)->OutputFile->Write(data, size);
@@ -219,48 +248,41 @@ WavFileWriter::~WavFileWriter()
 
 void WavFileWriter::Write(std::span<const float> samples)
 {
-	if (!state->OutputFile)
-		throw std::logic_error("The WAV file is closed");
-
 	if ((samples.size() % state->NumChannels) != 0)
 		throw std::invalid_argument("The sample count isn't a whole number of frames");
 
-	uint64_t dataBytes = state->Wav.dataChunkDataSize;
-
-	if (((uint64_t)samples.size() * state->BytesPerSample) > (maxDataBytes - dataBytes))
-		throw WriteError(TooLarge(state->Name));
+	state->CheckWrite((uint64_t)samples.size() * state->BytesPerSample);
 
 	const size_t blockSamples = 16384;
 
 	if (state->Buffer.empty() && !samples.empty())
 		state->Buffer.resize(blockSamples * state->BytesPerSample);
 
-	bool ok = true;
-
-	for (size_t start = 0; ok && (start < samples.size()); start += blockSamples)
+	for (size_t start = 0; start < samples.size(); start += blockSamples)
 	{
 		std::span<const float> block = samples.subspan(start, std::min(blockSamples, samples.size() - start));
-		size_t blockBytes = block.size() * state->BytesPerSample;
 
 		Convert(block, state->Format, state->Buffer.data());
 
-		ok = (drwav_write_raw(&state->Wav, blockBytes, state->Buffer.data()) == blockBytes);
-	}
-
-	ok &= !state->SeekFailed;
-
-	if (!ok)
-	{
-		drwav_uninit(&state->Wav);
-
-		state->OutputFile.reset();
-
-		RemoveFile(state->Path);
-
-		throw WriteError("Can't write " + state->Name);
+		state->WriteBytes(state->Buffer.data(), block.size() * state->BytesPerSample);
 	}
 
 	state->NumFrames += samples.size() / state->NumChannels;
+}
+
+void WavFileWriter::WriteRaw(std::span<const uint8_t> bytes)
+{
+	size_t frameBytes = state->BytesPerSample * state->NumChannels;
+
+	if ((bytes.size() % frameBytes) != 0)
+		throw std::invalid_argument("The byte count isn't a whole number of frames");
+
+	state->CheckWrite(bytes.size());
+
+	if (!bytes.empty())
+		state->WriteBytes(bytes.data(), bytes.size());
+
+	state->NumFrames += bytes.size() / frameBytes;
 }
 
 size_t WavFileWriter::GetNumChannels() const

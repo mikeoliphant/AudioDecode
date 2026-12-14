@@ -67,7 +67,8 @@ writer.Close();
   names the file. A file that fails partway is deleted.
 - `WavFileWriter` writes the same file as `WriteWav`, and keeps its header up to date after each `Write()`: the file is
   a valid WAV of what's been written so far even if the program stops before `Close()`. That takes a few seeks per
-  `Write()`, so write blocks of thousands of frames.
+  `Write()`, so write blocks of thousands of frames. `WriteRaw()` takes samples already in the file's format
+  (little-endian bytes), written as they are.
 
 ## Building
 
