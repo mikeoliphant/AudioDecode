@@ -28,6 +28,11 @@ std::unique_ptr<Decoder> Decoder::Open(const std::filesystem::path& path)
 		if ((memcmp(magic, "RIFF", 4) == 0) || (memcmp(magic, "RIFX", 4) == 0) || (memcmp(magic, "RF64", 4) == 0) ||
 			(memcmp(magic, "riff", 4) == 0))
 			return Internal::OpenWav(std::move(file));
+
+		// MP3: an ID3v2 tag, or a frame header (11 sync bits, then a layer: ADTS AAC has the same sync with layer 0)
+		if ((memcmp(magic, "ID3", 3) == 0) ||
+			(((uint8_t)magic[0] == 0xFF) && (((uint8_t)magic[1] & 0xE0) == 0xE0) && (((uint8_t)magic[1] & 0x06) != 0)))
+			return Internal::OpenMp3(std::move(file));
 	}
 
 	throw DecodeError("Not a supported audio format: " + Internal::PathToUtf8(path));

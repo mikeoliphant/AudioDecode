@@ -4,7 +4,13 @@
 //
 // Decoder::Open() chooses the format from the file's first bytes (its name doesn't matter) and throws DecodeError if
 // the file can't be decoded: missing, unreadable, not a supported format, or damaged. Supported: Ogg Vorbis; WAV
-// (RIFF, RIFX, RF64 and Wave64 files: PCM of 1 to 64 bits, 32 and 64-bit float, A-law, mu-law, MS and IMA ADPCM).
+// (RIFF, RIFX, RF64 and Wave64 files: PCM of 1 to 64 bits, 32 and 64-bit float, A-law, mu-law, MS and IMA ADPCM); MP3
+// (MPEG audio layers I to III, starting with an ID3v2 tag or a frame).
+//
+// MP3 is decoded by dr_mp3, as it does it: gapless (a LAME tag's encoder delay and padding are trimmed), with the
+// length from the Xing tag if there is one. Opening an MP3 reads through its frame headers (no decoding) for a seek
+// table. dr_mp3 can decode a frame less than the length says (it drops a last frame that anything follows), so an MP3
+// can read a little short of GetNumFrames().
 //
 // The sample rate, channel count and length are known as soon as the file is open. Read() then gives the frames in
 // order, and Seek() moves to any frame. DecodeFile() reads a whole file in one call.
@@ -41,7 +47,8 @@ public:
 enum class Format
 {
 	Vorbis,
-	Wav
+	Wav,
+	Mp3
 };
 
 class Decoder

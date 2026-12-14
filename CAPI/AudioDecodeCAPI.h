@@ -41,7 +41,8 @@ typedef enum AudioDecodeResult
 typedef enum AudioDecodeFormat
 {
 	AUDIODECODE_FORMAT_VORBIS = 0,
-	AUDIODECODE_FORMAT_WAV = 1
+	AUDIODECODE_FORMAT_WAV = 1,
+	AUDIODECODE_FORMAT_MP3 = 2
 } AudioDecodeFormat;
 
 typedef enum AudioDecodeWavSampleFormat

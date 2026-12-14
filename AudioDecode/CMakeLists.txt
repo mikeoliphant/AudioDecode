@@ -1,19 +1,22 @@
 file(GLOB_RECURSE SOURCES *.cpp *.h)
 
-# libogg, libvorbis and dr_wav (copied in deps/, see their README.md files), built into the library
+# libogg, libvorbis, dr_wav and dr_mp3 (copied in deps/, see their README.md files), built into the library
 set(OGG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../deps/libogg)
 set(VORBIS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../deps/libvorbis)
 set(DRLIBS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../deps/dr_libs)
 
 set(OGG_SOURCES ${OGG_DIR}/src/bitwise.c ${OGG_DIR}/src/framing.c)
 file(GLOB VORBIS_SOURCES ${VORBIS_DIR}/lib/*.c)
-# dr_wav is a single header; its implementation is compiled in Internal/DrWav.c, with the codecs
-set(DRWAV_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Internal/DrWav.c ${DRLIBS_DIR}/dr_wav.h)
+# dr_wav and dr_mp3 are single headers; their implementations are compiled in Internal/DrWav.c and DrMp3.c, with the
+# codecs
+set(DRLIBS_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/Internal/DrWav.c ${DRLIBS_DIR}/dr_wav.h
+	${CMAKE_CURRENT_SOURCE_DIR}/Internal/DrMp3.c ${DRLIBS_DIR}/dr_mp3.h)
 
 set(CODEC_INCLUDES ${OGG_DIR}/include ${VORBIS_DIR}/include ${DRLIBS_DIR})
 
-# dr_wav without its stdio functions: AudioDecode gives it file callbacks
-set(CODEC_DEFINITIONS DR_WAV_NO_STDIO)
+# dr_wav and dr_mp3 without their stdio functions: AudioDecode gives them file callbacks. dr_mp3 decodes to float, not
+# through 16-bit integers.
+set(CODEC_DEFINITIONS DR_WAV_NO_STDIO DR_MP3_NO_STDIO DR_MP3_FLOAT_OUTPUT)
 
 # Hidden symbols: a shared library or plugin built with AudioDecode doesn't export its code or the codecs', which would
 # clash with another copy loaded in the same process (plugins in a DAW). Keep it so.
@@ -33,7 +36,7 @@ function(audiodecode_set_properties name)
 endfunction()
 
 # The codecs, a target of their own: they're copied unchanged, so their warnings aren't ours to fix
-add_library(AudioDecodeCodecs OBJECT ${OGG_SOURCES} ${VORBIS_SOURCES} ${DRWAV_SOURCES})
+add_library(AudioDecodeCodecs OBJECT ${OGG_SOURCES} ${VORBIS_SOURCES} ${DRLIBS_SOURCES})
 
 target_include_directories(AudioDecodeCodecs PRIVATE ${CODEC_INCLUDES})
 target_compile_definitions(AudioDecodeCodecs PRIVATE ${CODEC_DEFINITIONS})
@@ -61,4 +64,4 @@ endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SOURCES})
 source_group(libogg FILES ${OGG_SOURCES})
 source_group(libvorbis FILES ${VORBIS_SOURCES})
-source_group(dr_wav FILES ${DRWAV_SOURCES})
+source_group(dr_libs FILES ${DRLIBS_SOURCES})

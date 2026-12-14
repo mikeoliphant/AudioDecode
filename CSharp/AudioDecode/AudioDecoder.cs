@@ -6,7 +6,8 @@
     public enum AudioFormat
     {
         Vorbis = 0,
-        Wav = 1
+        Wav = 1,
+        Mp3 = 2
     }
 
     /// <summary>
@@ -23,7 +24,7 @@
 
     /// <summary>
     /// Reads an audio file as 32-bit float samples, interleaved by frame (for stereo: left, right, left, right ...).
-    /// The format comes from the file's first bytes, not its name. Supported: Ogg Vorbis, WAV.
+    /// The format comes from the file's first bytes, not its name. Supported: Ogg Vorbis, WAV, MP3 (gapless).
     /// </summary>
     /// <remarks>
     /// The sample rate, channel count and exact length are known as soon as the file is open. Samples aren't clipped: a
