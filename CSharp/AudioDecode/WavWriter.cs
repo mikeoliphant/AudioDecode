@@ -42,5 +42,16 @@
                 Native.Check(Native.audiodecode_write_wav(path, samplesPointer, frames, (nuint)channels, (uint)sampleRate, (int)format));
             }
         }
+
+        /// <summary>
+        /// Writes decoded audio to a new WAV file, replacing any file already there (as Write() with its samples)
+        /// </summary>
+        /// <exception cref="IOException">The file can't be written, or would be over 4 GB</exception>
+        public static void Write(string path, DecodedAudio audio, WavSampleFormat format)
+        {
+            ArgumentNullException.ThrowIfNull(audio);
+
+            Write(path, audio.Samples, audio.SampleRate, audio.Channels, format);
+        }
     }
 }

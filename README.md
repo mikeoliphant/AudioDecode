@@ -110,6 +110,11 @@ while ((frames = decoder.Read(block)) > 0)
 {
     // frames frames of interleaved samples in block
 }
+
+// Or a whole file at once
+DecodedAudio audio = AudioDecoder.DecodeFile("song.ogg");
+
+// audio.Samples (interleaved), audio.SampleRate, audio.Channels, audio.NumFrames
 ```
 
 Errors throw `DecodeException` (an `IOException`), whose message names the file.
@@ -118,6 +123,9 @@ To write a WAV file:
 
 ```csharp
 WavWriter.Write("out.wav", samples, 48000, 2, WavSampleFormat.Int24);
+
+// Or a decoded file's audio
+WavWriter.Write("out.wav", audio, WavSampleFormat.Float32);
 
 // Or a block at a time
 using (var writer = new WavFileWriter("out.wav", 48000, 2, WavSampleFormat.Int24))

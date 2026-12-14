@@ -79,7 +79,16 @@ float[] CheckTone(string name, AudioFormat format)
 // trimmed)
 float[] ogg = CheckTone("tone.ogg", AudioFormat.Vorbis);
 
-CheckTone("tone.mp3", AudioFormat.Mp3);
+float[] mp3 = CheckTone("tone.mp3", AudioFormat.Mp3);
+
+// DecodeFile: the whole file at once, the same samples as reading it block by block
+foreach ((string name, AudioFormat format, float[] expected) in new[] { ("tone.ogg", AudioFormat.Vorbis, ogg), ("tone.mp3", AudioFormat.Mp3, mp3) })
+{
+    DecodedAudio audio = AudioDecoder.DecodeFile(Path.Combine(AppContext.BaseDirectory, name));
+
+    Check((audio.Format == format) && (audio.SampleRate == 44100) && (audio.Channels == 2) && (audio.NumFrames == 44100), $"{name} by DecodeFile: its format");
+    Check(audio.Samples.AsSpan().SequenceEqual(expected.AsSpan(0, 44100 * 2)), $"{name} by DecodeFile: its samples");
+}
 
 // WAV: 16-bit stereo, decoded exactly (dr_wav scales by 1/32768)
 string wavPath = Path.Combine(Path.GetTempPath(), $"AudioDecode.SmokeTest-{Environment.ProcessId}.wav");
@@ -192,7 +201,7 @@ try
         writer.Close();
     }
 
-    WavWriter.Write(wavPath, tone, 44100, 2, WavSampleFormat.Int24);
+    WavWriter.Write(wavPath, new DecodedAudio(tone, 44100, 2, AudioFormat.Vorbis), WavSampleFormat.Int24);
 
     Check(File.ReadAllBytes(chunkedPath).AsSpan().SequenceEqual(File.ReadAllBytes(wavPath)), "WavFileWriter's file is WavWriter.Write()'s");
 

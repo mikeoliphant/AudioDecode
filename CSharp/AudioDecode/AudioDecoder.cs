@@ -54,6 +54,31 @@
         }
 
         /// <summary>
+        /// Decodes a whole file into memory
+        /// </summary>
+        /// <exception cref="DecodeException">The file can't be decoded</exception>
+        /// <exception cref="NotSupportedException">The file is too long for one array (over about 2 billion samples)</exception>
+        public static DecodedAudio DecodeFile(string path)
+        {
+            using var decoder = new AudioDecoder(path);
+
+            long numSamples = decoder.NumFrames * decoder.Channels;
+
+            if (numSamples > Array.MaxLength)
+                throw new NotSupportedException($"{path} is too long to decode into one array: {decoder.NumFrames} frames");
+
+            float[] samples = new float[numSamples];
+
+            int frames = decoder.Read(samples);
+
+            // Only a file that ends early reads fewer
+            if ((frames * decoder.Channels) < samples.Length)
+                Array.Resize(ref samples, frames * decoder.Channels);
+
+            return new DecodedAudio(samples, decoder.SampleRate, decoder.Channels, decoder.Format);
+        }
+
+        /// <summary>
         /// The native library's version
         /// </summary>
         public static string LibraryVersion => Native.GetString(Native.audiodecode_get_version());
