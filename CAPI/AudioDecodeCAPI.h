@@ -33,7 +33,9 @@ typedef enum AudioDecodeResult
 	AUDIODECODE_OUT_OF_MEMORY = 2,
 	// The file can't be decoded: missing, unreadable, not a supported format, or damaged
 	AUDIODECODE_DECODE_ERROR = 3,
-	AUDIODECODE_ERROR = 4
+	AUDIODECODE_ERROR = 4,
+	// The file can't be written: can't be created, the disk is full, or the audio is too large for the format
+	AUDIODECODE_WRITE_ERROR = 5
 } AudioDecodeResult;
 
 typedef enum AudioDecodeFormat
@@ -41,6 +43,13 @@ typedef enum AudioDecodeFormat
 	AUDIODECODE_FORMAT_VORBIS = 0,
 	AUDIODECODE_FORMAT_WAV = 1
 } AudioDecodeFormat;
+
+typedef enum AudioDecodeWavSampleFormat
+{
+	AUDIODECODE_WAV_INT16 = 0,
+	AUDIODECODE_WAV_INT24 = 1,
+	AUDIODECODE_WAV_FLOAT32 = 2
+} AudioDecodeWavSampleFormat;
 
 typedef struct AudioDecodeDecoder AudioDecodeDecoder;
 
@@ -73,6 +82,13 @@ AUDIODECODE_CAPI AudioDecodeResult audiodecode_read(AudioDecodeDecoder* decoder,
 
 // Moves to a frame, 0 to the length (beyond: AUDIODECODE_INVALID_ARGUMENT)
 AUDIODECODE_CAPI AudioDecodeResult audiodecode_seek(AudioDecodeDecoder* decoder, uint64_t frame);
+
+// Writes numFrames frames of interleaved float samples to a new WAV file (path in UTF-8), replacing any file already
+// there: 16 or 24-bit integer (scaled, rounded and clipped) or 32-bit float (as they are). Bad arguments give
+// AUDIODECODE_INVALID_ARGUMENT; a file that can't be written, or would be over 4 GB, AUDIODECODE_WRITE_ERROR, and a file
+// that fails partway is deleted. See AudioDecode/WavWriter.h.
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_write_wav(const char* path, const float* samples, uint64_t numFrames,
+	size_t numChannels, uint32_t sampleRate, AudioDecodeWavSampleFormat format);
 
 #ifdef __cplusplus
 }

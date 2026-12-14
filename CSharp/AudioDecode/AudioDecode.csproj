@@ -14,7 +14,7 @@
     <Version>0.1.0-preview.1</Version>
     <Authors>Mike Oliphant</Authors>
     <Copyright>Copyright © Mike Oliphant</Copyright>
-    <Description>Audio file decoding for .NET: Ogg Vorbis and WAV to float samples, with exact lengths and seeking, in native code (libvorbis, dr_wav) behind a C# API.</Description>
+    <Description>Audio file decoding (WAV, Ogg Vorbis) with packaged native code.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/mikeoliphant/AudioDecode</PackageProjectUrl>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

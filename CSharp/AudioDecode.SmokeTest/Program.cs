@@ -1,6 +1,6 @@
-// A quick check that the C# wrapper loads the native library and that it decodes: tone.ogg (1 s, 44.1 kHz stereo,
-// a 440 Hz sine at half scale on the left, silence on the right; made with ffmpeg's libvorbis), a WAV this program
-// writes, and a missing file. CI runs it on every platform against the CMake build (this project) and against the NuGet
+// A quick check that the C# wrapper loads the native library and that it decodes and writes: tone.ogg (1 s, 44.1 kHz
+// stereo, a 440 Hz sine at half scale on the left, silence on the right; made with ffmpeg's libvorbis), a WAV this
+// program writes by hand, WAVs written by WavWriter in each format, and missing files. CI runs it on every platform against the CMake build (this project) and against the NuGet
 // package (package.yml's smoke job builds this file in a consumer project, with tone.ogg).
 using AudioDecode;
 
@@ -124,6 +124,58 @@ try
 finally
 {
     File.Delete(wavPath);
+}
+
+// WAV writing: each format read back. 16 and 24-bit samples already on the format's steps come back exactly, past +-1.0
+// clipped; float exactly, tone.ogg's samples included.
+float[] ReadBack(string path, WavSampleFormat format, int frames)
+{
+    using var decoder = new AudioDecoder(path);
+
+    Check((decoder.Format == AudioFormat.Wav) && (decoder.SampleRate == 44100) && (decoder.Channels == 2) && (decoder.NumFrames == frames),
+        $"the written {format} WAV's header");
+
+    float[] samples = new float[frames * 2];
+
+    Check(decoder.Read(samples) == frames, $"read all of the written {format} WAV");
+
+    return samples;
+}
+
+void CheckWrite(WavSampleFormat format, float[] samples, float[] expected)
+{
+    try
+    {
+        WavWriter.Write(wavPath, samples, 44100, 2, format);
+
+        Check(ReadBack(wavPath, format, samples.Length / 2).AsSpan().SequenceEqual(expected), $"the written {format} WAV's samples");
+    }
+    finally
+    {
+        File.Delete(wavPath);
+    }
+}
+
+float[] steps16 = [0, 1 / 32768f, -1 / 32768f, 12345 / 32768f, 32767 / 32768f, -1, 1.5f, -1.5f];
+float[] expected16 = [0, 1 / 32768f, -1 / 32768f, 12345 / 32768f, 32767 / 32768f, -1, 32767 / 32768f, -1];
+
+float[] steps24 = [0, 1 / 8388608f, -1 / 8388608f, 1234567 / 8388608f, 8388607 / 8388608f, -1, 1.5f, -1.5f];
+float[] expected24 = [0, 1 / 8388608f, -1 / 8388608f, 1234567 / 8388608f, 8388607 / 8388608f, -1, 8388607 / 8388608f, -1];
+
+CheckWrite(WavSampleFormat.Int16, steps16, expected16);
+CheckWrite(WavSampleFormat.Int24, steps24, expected24);
+CheckWrite(WavSampleFormat.Float32, ogg[..(44100 * 2)], ogg[..(44100 * 2)]);
+
+// A WAV that can't be written: in a folder that doesn't exist
+try
+{
+    WavWriter.Write(Path.Combine(AppContext.BaseDirectory, "missing", "out.wav"), steps16, 44100, 2, WavSampleFormat.Int16);
+
+    Check(false, "writing into a missing folder throws");
+}
+catch (IOException e)
+{
+    Check(e.Message.Contains("out.wav"), "the write error names the file");
 }
 
 // A missing file

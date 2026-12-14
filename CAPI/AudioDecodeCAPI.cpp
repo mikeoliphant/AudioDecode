@@ -7,6 +7,7 @@
 
 #include "AudioDecodeCAPI.h"
 #include "AudioDecode/Decoder.h"
+#include "AudioDecode/WavWriter.h"
 
 // The handle: the decoder it stands for
 struct AudioDecodeDecoder
@@ -41,6 +42,10 @@ AudioDecodeResult Guard(Action&& action)
 	catch (const AudioDecode::DecodeError& exception)
 	{
 		return Fail(AUDIODECODE_DECODE_ERROR, exception.what());
+	}
+	catch (const AudioDecode::WriteError& exception)
+	{
+		return Fail(AUDIODECODE_WRITE_ERROR, exception.what());
 	}
 	catch (const std::invalid_argument& exception)
 	{
@@ -165,6 +170,51 @@ AUDIODECODE_CAPI AudioDecodeResult audiodecode_seek(AudioDecodeDecoder* decoder,
 	return Guard([&]
 	{
 		decoder->Decoder->Seek(frame);
+
+		return AUDIODECODE_OK;
+	});
+}
+
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_write_wav(const char* path, const float* samples, uint64_t numFrames,
+	size_t numChannels, uint32_t sampleRate, AudioDecodeWavSampleFormat format)
+{
+	if (path == nullptr)
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "No path");
+
+	if ((samples == nullptr) && (numFrames > 0))
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "No samples");
+
+	if ((numChannels > 0) && (numFrames > (SIZE_MAX / numChannels)))
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "Too many frames");
+
+	AudioDecode::WavSampleFormat sampleFormat;
+
+	switch (format)
+	{
+		case AUDIODECODE_WAV_INT16:
+			sampleFormat = AudioDecode::WavSampleFormat::Int16;
+			break;
+
+		case AUDIODECODE_WAV_INT24:
+			sampleFormat = AudioDecode::WavSampleFormat::Int24;
+			break;
+
+		case AUDIODECODE_WAV_FLOAT32:
+			sampleFormat = AudioDecode::WavSampleFormat::Float32;
+			break;
+
+		default:
+			return Fail(AUDIODECODE_INVALID_ARGUMENT, "Unknown WAV sample format");
+	}
+
+	return Guard([&]
+	{
+		std::filesystem::path filePath(std::u8string_view(reinterpret_cast<const char8_t*>(path)));
+
+		size_t numSamples = (size_t)numFrames * numChannels;
+
+		AudioDecode::WriteWav(filePath, std::span<const float>(samples, numSamples), sampleRate, numChannels,
+			sampleFormat);
 
 		return AUDIODECODE_OK;
 	});

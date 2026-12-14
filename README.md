@@ -1,6 +1,7 @@
 # AudioDecode
 
 A C++20 library for reading compressed and uncompressed audio files as float samples. Supported so far: Ogg Vorbis and WAV.
+It also writes WAV files.
 
 ## Use
 
@@ -38,6 +39,25 @@ while (size_t frames = decoder->Read(block))
 |---|---|
 | Ogg Vorbis (`.ogg`) | libvorbis 1.3.7 (vorbisfile), libogg 1.3.6 |
 | WAV (`.wav`; RIFF, RIFX, RF64, Wave64): PCM 1 to 64 bit, float, A-law, mu-law, MS and IMA ADPCM | dr_wav 0.14.6 |
+
+## Writing WAV files
+
+```cpp
+#include "AudioDecode/WavWriter.h"
+
+// Interleaved float samples, as Decoder reads them
+AudioDecode::WriteWav("out.wav", samples, 48000, 2, AudioDecode::WavSampleFormat::Int24);
+
+// Or a decoded file's audio
+AudioDecode::WriteWav("out.wav", audio, AudioDecode::WavSampleFormat::Float32);
+```
+
+- Formats: 16-bit and 24-bit integer PCM, 32-bit float.
+- Integer formats round to the nearest step and clip to the format's range, so samples read from a 16 or 24-bit WAV are
+  written back exactly. Float keeps samples as they are, peaks past +-1.0 too.
+- A plain RIFF WAV: up to 4 GB of audio, 1 to 256 channels, no channel mask or other metadata.
+- Errors (a file that can't be created or written, or audio over 4 GB) throw `AudioDecode::WriteError`, whose message
+  names the file. A file that fails partway is deleted.
 
 ## Building
 
@@ -82,6 +102,14 @@ while ((frames = decoder.Read(block)) > 0)
 ```
 
 Errors throw `DecodeException` (an `IOException`), whose message names the file.
+
+To write a WAV file:
+
+```csharp
+WavWriter.Write("out.wav", samples, 48000, 2, WavSampleFormat.Int24);
+```
+
+A file that can't be written throws an `IOException`.
 
 From NuGet, reference the `AudioDecode` package: it carries the native library for Windows x64, Linux x64 and Linux
 arm64 (glibc 2.35 or newer) and macOS arm64 (11.0 or newer), and .NET picks the platform's. To build from source

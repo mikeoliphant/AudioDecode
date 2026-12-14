@@ -1,7 +1,7 @@
 #pragma once
 
-// A file opened for reading, for the codecs' read callbacks. Opens by the full Unicode path on Windows too (the C
-// library's fopen takes the ANSI code page there).
+// A file opened for reading, for the codecs' read callbacks, or created for writing. Opens by the full Unicode path on
+// Windows too (the C library's fopen takes the ANSI code page there).
 
 #include <cstddef>
 #include <cstdint>
@@ -12,11 +12,17 @@
 namespace AudioDecode::Internal
 {
 
+enum class FileMode
+{
+	Read,
+	Write		// Creates the file, or empties it if it exists
+};
+
 class File
 {
 public:
-	// Throws DecodeError if the file can't be opened
-	explicit File(const std::filesystem::path& path);
+	// Throws DecodeError if the file can't be opened for reading, WriteError if it can't be created
+	explicit File(const std::filesystem::path& path, FileMode mode = FileMode::Read);
 	~File();
 
 	File(const File&) = delete;
@@ -35,6 +41,12 @@ public:
 
 	// The position, or -1 if it fails
 	int64_t Tell();
+
+	// Writes size bytes and returns how many it wrote (fewer if it fails)
+	size_t Write(const void* data, size_t size);
+
+	// Closes the file now, and returns false if anything written didn't reach it. The destructor closes it otherwise.
+	bool Close();
 
 private:
 	std::filesystem::path path;

@@ -13,7 +13,8 @@ namespace AudioDecode
             InvalidArgument = 1,
             OutOfMemory = 2,
             DecodeError = 3,
-            Error = 4
+            Error = 4,
+            WriteError = 5
         }
 
         internal static string GetString(nint text)
@@ -34,6 +35,7 @@ namespace AudioDecode
                 Result.InvalidArgument => new ArgumentException(message),
                 Result.OutOfMemory => new OutOfMemoryException(message),
                 Result.DecodeError => new DecodeException(message),
+                Result.WriteError => new IOException(message),
                 _ => new InvalidOperationException(message)
             };
         }
@@ -70,6 +72,9 @@ namespace AudioDecode
 
         [LibraryImport(Library)]
         internal static partial Result audiodecode_seek(NativeHandle decoder, ulong frame);
+
+        [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial Result audiodecode_write_wav(string path, float* samples, ulong numFrames, nuint numChannels, uint sampleRate, int format);
     }
 
     // A native object, destroyed when disposed (or finalized, if it never was)

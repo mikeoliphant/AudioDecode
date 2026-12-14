@@ -17,6 +17,8 @@
 // front left, front right, center, LFE, then the rest).
 //
 // A Decoder is used from one thread at a time.
+//
+// To save samples as a WAV file, see WavWriter.h.
 
 #include <cstddef>
 #include <cstdint>
