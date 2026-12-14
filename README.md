@@ -1,6 +1,6 @@
 # AudioDecode
 
-A C++20 library for reading compressed and uncompressed audio files as float samples. Supported so far: Ogg Vorbis, WAV and MP3.
+A C++20 library for reading compressed and uncompressed audio files as float samples. Supported so far: Ogg Vorbis, MP3 and WAV.
 It also writes WAV files.
 
 ## Use
