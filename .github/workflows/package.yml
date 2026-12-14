@@ -1,7 +1,7 @@
 # Builds AudioDecode's NuGet package, called by the Release workflow, or by hand (Actions > Package > Run workflow) to
 # try the packaging without a release. The Build workflow builds and tests the C API's native library on every platform
-# (macOS included); the libraries are packed with the C# wrapper into one package, which is tried on every platform as a
-# consumer would use it.
+# (macOS included); the libraries are packed with the C# wrapper into one package, which is tried as a consumer would use
+# it on every platform but macOS (see the smoke job).
 #
 # The package (AudioDecode.<version>.nupkg, and its symbols, .snupkg):
 #   lib/net10.0/                  AudioDecode.dll and its doc comments
@@ -82,8 +82,10 @@ jobs:
         path: packages/
         if-no-files-found: error
 
-  # The package as a consumer uses it, on each platform: the smoke test program, referencing it, decodes its Ogg Vorbis
-  # and MP3 tones and WAVs, run from its build output and from a platform-specific publish
+  # The package as a consumer uses it: the smoke test program, referencing it, decodes its Ogg Vorbis and MP3 tones and
+  # WAVs, run from its build output and from a platform-specific publish. Not on macOS: GitHub's macOS arm64 runners are
+  # scarce, and a second macOS job (after build.yml's) often got none within GitHub's 15 minutes, failing the release.
+  # build.yml's macOS job runs the same program against the library, and pack checks the package holds the dylib.
   smoke:
     name: Try the package (${{ matrix.rid }})
     needs: pack
@@ -97,12 +99,8 @@ jobs:
             os: ubuntu-22.04
           - rid: linux-arm64
             os: ubuntu-22.04-arm
-          - rid: osx-arm64
-            os: macos-latest
     runs-on: ${{ matrix.os }}
-    # Long, though the job takes a minute or two: the wait for a runner counts, and macOS arm64 runners can be scarce
-    # (at 15 minutes the macOS job was cancelled before it got one)
-    timeout-minutes: 60
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash

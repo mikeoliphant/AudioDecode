@@ -57,7 +57,8 @@ jobs:
       matrix:
         rid: ${{ fromJSON(inputs.macos && '["win-x64", "linux-x64", "linux-arm64", "osx-arm64"]' || '["win-x64", "linux-x64", "linux-arm64"]') }}
     runs-on: ${{ fromJSON('{"win-x64":"windows-latest", "linux-x64":"ubuntu-22.04", "linux-arm64":"ubuntu-22.04-arm", "osx-arm64":"macos-latest"}')[matrix.rid] }}
-    # Long, though the job takes a few minutes: the wait for a runner counts, and macOS ones can take many minutes to get
+    # Generous, in case the wait for a runner counts. GitHub itself gives up on getting one (macOS arm64 ones are scarce)
+    # after about 15 minutes, whatever this says: then re-run the failed job.
     timeout-minutes: 60
     defaults:
       run:
