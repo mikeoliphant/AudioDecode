@@ -2,8 +2,8 @@
 
 // AudioDecode's C API, for C# (CSharp/AudioDecode) and other languages that can call C.
 //
-// A decoder is an opaque handle: audiodecode_open() makes one for a file, audiodecode_close() frees it. A handle is
-// used by one thread at a time.
+// A decoder is an opaque handle: audiodecode_open() makes one for a file, audiodecode_close() frees it. A WAV writer
+// likewise: audiodecode_wav_writer_open() and audiodecode_wav_writer_close(). A handle is used by one thread at a time.
 //
 // Functions that can fail return an AudioDecodeResult; audiodecode_get_last_error() then says why, for the calling
 // thread. C++ exceptions never cross this boundary.
@@ -53,6 +53,7 @@ typedef enum AudioDecodeWavSampleFormat
 } AudioDecodeWavSampleFormat;
 
 typedef struct AudioDecodeDecoder AudioDecodeDecoder;
+typedef struct AudioDecodeWavWriter AudioDecodeWavWriter;
 
 // The library's version, "major.minor.patch" (and a pre-release suffix, if any)
 AUDIODECODE_CAPI const char* audiodecode_get_version(void);
@@ -90,6 +91,22 @@ AUDIODECODE_CAPI AudioDecodeResult audiodecode_seek(AudioDecodeDecoder* decoder,
 // that fails partway is deleted. See AudioDecode/WavWriter.h.
 AUDIODECODE_CAPI AudioDecodeResult audiodecode_write_wav(const char* path, const float* samples, uint64_t numFrames,
 	size_t numChannels, uint32_t sampleRate, AudioDecodeWavSampleFormat format);
+
+// Writes a WAV file a block at a time (the same file as audiodecode_write_wav()). Creates the file (path in UTF-8),
+// replacing any file already there. On success *writer is the new handle; otherwise it's NULL.
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_wav_writer_open(const char* path, size_t numChannels,
+	uint32_t sampleRate, AudioDecodeWavSampleFormat format, AudioDecodeWavWriter** writer);
+
+// Appends numFrames frames of interleaved float samples. The header is brought up to date after each call, so the file
+// is a valid WAV of what's been written so far: write blocks of thousands of frames, not a few at a time. Over 4 GB
+// gives AUDIODECODE_WRITE_ERROR, nothing written and the file kept; a failed write AUDIODECODE_WRITE_ERROR too, with
+// the file deleted (writes after it fail).
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_wav_writer_write(AudioDecodeWavWriter* writer, const float* samples,
+	size_t numFrames);
+
+// Finishes the file and frees the writer (NULL is ignored), whatever the result. AUDIODECODE_WRITE_ERROR if anything
+// written didn't reach the file: it's deleted.
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_wav_writer_close(AudioDecodeWavWriter* writer);
 
 #ifdef __cplusplus
 }

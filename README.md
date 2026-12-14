@@ -51,6 +51,12 @@ AudioDecode::WriteWav("out.wav", samples, 48000, 2, AudioDecode::WavSampleFormat
 
 // Or a decoded file's audio
 AudioDecode::WriteWav("out.wav", audio, AudioDecode::WavSampleFormat::Float32);
+
+// Or a block at a time, for audio that isn't in memory all at once
+AudioDecode::WavFileWriter writer("out.wav", 48000, 2, AudioDecode::WavSampleFormat::Int24);
+
+writer.Write(block);	// As many times as needed
+writer.Close();
 ```
 
 - Formats: 16-bit and 24-bit integer PCM, 32-bit float.
@@ -59,6 +65,9 @@ AudioDecode::WriteWav("out.wav", audio, AudioDecode::WavSampleFormat::Float32);
 - A plain RIFF WAV: up to 4 GB of audio, 1 to 256 channels, no channel mask or other metadata.
 - Errors (a file that can't be created or written, or audio over 4 GB) throw `AudioDecode::WriteError`, whose message
   names the file. A file that fails partway is deleted.
+- `WavFileWriter` writes the same file as `WriteWav`, and keeps its header up to date after each `Write()`: the file is
+  a valid WAV of what's been written so far even if the program stops before `Close()`. That takes a few seeks per
+  `Write()`, so write blocks of thousands of frames.
 
 ## Building
 
@@ -108,6 +117,13 @@ To write a WAV file:
 
 ```csharp
 WavWriter.Write("out.wav", samples, 48000, 2, WavSampleFormat.Int24);
+
+// Or a block at a time
+using (var writer = new WavFileWriter("out.wav", 48000, 2, WavSampleFormat.Int24))
+{
+    writer.Write(block);
+    writer.Close();
+}
 ```
 
 A file that can't be written throws an `IOException`.

@@ -1,5 +1,5 @@
-// WriteWav(). dr_wav (deps/dr_libs) writes the header; the samples are converted here (dr_wav has no float to 24-bit
-// conversion) and written as little-endian bytes.
+// WriteWav() and WavFileWriter. dr_wav (deps/dr_libs) writes the header and keeps it up to date; the samples are
+// converted here (dr_wav has no float to 24-bit conversion) and written as little-endian bytes.
 
 #include <algorithm>
 #include <bit>
@@ -21,11 +21,6 @@ namespace
 {
 
 using Internal::File;
-
-size_t WriteCallback(void* target, const void* data, size_t size)
-{
-	return static_cast<File*>(target)->Write(data, size);
-}
 
 size_t GetBytesPerSample(WavSampleFormat format)
 {
@@ -106,11 +101,88 @@ void Convert(std::span<const float> samples, WavSampleFormat format, uint8_t* ou
 	}
 }
 
-// Writes the header and the samples; returns false if a write fails
-bool WriteData(File& file, std::span<const float> samples, uint32_t sampleRate, size_t numChannels,
+void RemoveFile(const std::filesystem::path& path)
+{
+	std::error_code error;
+
+	std::filesystem::remove(path, error);
+}
+
+// Only what Decoder reads (dr_wav's DRWAV_MAX_SAMPLE_RATE and DRWAV_MAX_CHANNELS, defined only in its implementation),
+// so a file written can be read back. Within these the header's fields can't overflow.
+void CheckFormat(uint32_t sampleRate, size_t numChannels)
+{
+	const uint32_t maxSampleRate = 384000;
+	const size_t maxChannels = 256;
+
+	if ((sampleRate == 0) || (sampleRate > maxSampleRate))
+		throw std::invalid_argument("The sample rate must be 1 to " + std::to_string(maxSampleRate));
+
+	if ((numChannels == 0) || (numChannels > maxChannels))
+		throw std::invalid_argument("The channel count must be 1 to " + std::to_string(maxChannels));
+}
+
+// RIFF's chunk sizes are 32-bit, and the "RIFF" chunk holds 36 bytes of header besides the audio
+const uint64_t maxDataBytes = 0xFFFFFFFF - 36;
+
+std::string TooLarge(const std::string& name)
+{
+	return "Can't write " + name + ": over 4 GB of audio, too much for a WAV file";
+}
+
+}
+
+struct WavFileWriter::State
+{
+	std::filesystem::path Path;
+	std::string Name;
+	WavSampleFormat Format = WavSampleFormat::Int16;
+	size_t BytesPerSample = 0;
+	size_t NumChannels = 0;
+	uint64_t NumFrames = 0;
+
+	std::unique_ptr<File> OutputFile;
+	drwav Wav = {};
+	bool SeekFailed = false;	// dr_wav ignores a failed seek when it updates the header
+
+	std::vector<uint8_t> Buffer;
+
+	static size_t WriteCallback(void* target, const void* data, size_t size)
+	{
+		return static_cast<State*>(target)->OutputFile->Write(data, size);
+	}
+
+	static drwav_bool32 SeekCallback(void* target, int offset, drwav_seek_origin origin)
+	{
+		auto state = static_cast<State*>(target);
+
+		int fileOrigin = (origin == DRWAV_SEEK_SET) ? SEEK_SET : ((origin == DRWAV_SEEK_CUR) ? SEEK_CUR : SEEK_END);
+
+		bool ok = state->OutputFile->Seek(offset, fileOrigin);
+
+		if (!ok)
+			state->SeekFailed = true;
+
+		return ok ? DRWAV_TRUE : DRWAV_FALSE;
+	}
+};
+
+WavFileWriter::WavFileWriter(const std::filesystem::path& path, uint32_t sampleRate, size_t numChannels,
 	WavSampleFormat format)
 {
 	size_t bytesPerSample = GetBytesPerSample(format);
+
+	CheckFormat(sampleRate, numChannels);
+
+	auto newState = std::make_unique<State>();
+
+	newState->Path = path;
+	newState->Name = Internal::PathToUtf8(path);
+	newState->Format = format;
+	newState->BytesPerSample = bytesPerSample;
+	newState->NumChannels = numChannels;
+
+	newState->OutputFile = std::make_unique<File>(path, Internal::FileMode::Write);
 
 	drwav_data_format wavFormat = {};
 
@@ -120,41 +192,106 @@ bool WriteData(File& file, std::span<const float> samples, uint32_t sampleRate, 
 	wavFormat.sampleRate = sampleRate;
 	wavFormat.bitsPerSample = (drwav_uint32)(bytesPerSample * 8);
 
-	// Sequential: the header is written with its final sizes, and dr_wav never seeks back
-	auto wav = std::make_unique<drwav>();
+	// Not sequential: dr_wav writes the header now, then seeks back to update its sizes after each write
+	if (!drwav_init_write(&newState->Wav, &wavFormat, State::WriteCallback, State::SeekCallback, newState.get(),
+		nullptr))
+	{
+		newState->OutputFile.reset();
 
-	if (!drwav_init_write_sequential(wav.get(), &wavFormat, samples.size(), WriteCallback, &file, nullptr))
-		return false;
+		RemoveFile(path);
+
+		throw WriteError("Can't write " + newState->Name);
+	}
+
+	state = std::move(newState);
+}
+
+WavFileWriter::~WavFileWriter()
+{
+	try
+	{
+		Close();
+	}
+	catch (...)
+	{
+	}
+}
+
+void WavFileWriter::Write(std::span<const float> samples)
+{
+	if (!state->OutputFile)
+		throw std::logic_error("The WAV file is closed");
+
+	if ((samples.size() % state->NumChannels) != 0)
+		throw std::invalid_argument("The sample count isn't a whole number of frames");
+
+	uint64_t dataBytes = state->Wav.dataChunkDataSize;
+
+	if (((uint64_t)samples.size() * state->BytesPerSample) > (maxDataBytes - dataBytes))
+		throw WriteError(TooLarge(state->Name));
 
 	const size_t blockSamples = 16384;
 
-	std::vector<uint8_t> buffer(std::min(samples.size(), blockSamples) * bytesPerSample);
+	if (state->Buffer.empty() && !samples.empty())
+		state->Buffer.resize(blockSamples * state->BytesPerSample);
 
 	bool ok = true;
 
 	for (size_t start = 0; ok && (start < samples.size()); start += blockSamples)
 	{
 		std::span<const float> block = samples.subspan(start, std::min(blockSamples, samples.size() - start));
-		size_t blockBytes = block.size() * bytesPerSample;
+		size_t blockBytes = block.size() * state->BytesPerSample;
 
-		Convert(block, format, buffer.data());
+		Convert(block, state->Format, state->Buffer.data());
 
-		ok = (drwav_write_raw(wav.get(), blockBytes, buffer.data()) == blockBytes);
+		ok = (drwav_write_raw(&state->Wav, blockBytes, state->Buffer.data()) == blockBytes);
 	}
 
-	// Writes the pad byte after audio of an odd size, and fails if less was written than the header says
-	ok &= (drwav_uninit(wav.get()) == DRWAV_SUCCESS);
+	ok &= !state->SeekFailed;
 
-	return ok;
+	if (!ok)
+	{
+		drwav_uninit(&state->Wav);
+
+		state->OutputFile.reset();
+
+		RemoveFile(state->Path);
+
+		throw WriteError("Can't write " + state->Name);
+	}
+
+	state->NumFrames += samples.size() / state->NumChannels;
 }
 
-void RemoveFile(const std::filesystem::path& path)
+size_t WavFileWriter::GetNumChannels() const
 {
-	std::error_code error;
-
-	std::filesystem::remove(path, error);
+	return state->NumChannels;
 }
 
+uint64_t WavFileWriter::GetNumFrames() const
+{
+	return state->NumFrames;
+}
+
+void WavFileWriter::Close()
+{
+	if (!state->OutputFile)
+		return;
+
+	// The header's sizes and the pad byte after audio of an odd size were written with the last block
+	bool ok = (drwav_uninit(&state->Wav) == DRWAV_SUCCESS);
+
+	ok &= !state->SeekFailed;
+	ok &= state->OutputFile->Close();
+
+	state->OutputFile.reset();
+
+	if (!ok)
+	{
+		RemoveFile(state->Path);
+
+		throw WriteError("Can't write " + state->Name);
+	}
 }
 
 void WriteWav(const std::filesystem::path& path, std::span<const float> samples, uint32_t sampleRate,
@@ -162,51 +299,20 @@ void WriteWav(const std::filesystem::path& path, std::span<const float> samples,
 {
 	size_t bytesPerSample = GetBytesPerSample(format);
 
-	// Only what Decoder reads (dr_wav's DRWAV_MAX_SAMPLE_RATE and DRWAV_MAX_CHANNELS, defined only in its
-	// implementation), so a file written can be read back. Within these the header's fields can't overflow.
-	const uint32_t maxSampleRate = 384000;
-	const size_t maxChannels = 256;
-
-	if ((sampleRate == 0) || (sampleRate > maxSampleRate))
-		throw std::invalid_argument("The sample rate must be 1 to " + std::to_string(maxSampleRate));
-
-	if ((numChannels == 0) || (numChannels > maxChannels))
-		throw std::invalid_argument("The channel count must be 1 to " + std::to_string(maxChannels));
+	CheckFormat(sampleRate, numChannels);
 
 	if ((samples.size() % numChannels) != 0)
 		throw std::invalid_argument("The sample count isn't a whole number of frames");
 
-	std::string name = Internal::PathToUtf8(path);
+	// Before the file is made, so a file too large leaves nothing behind
+	if (((uint64_t)samples.size() * bytesPerSample) > maxDataBytes)
+		throw WriteError(TooLarge(Internal::PathToUtf8(path)));
 
-	// RIFF's chunk sizes are 32-bit, and the "RIFF" chunk holds 36 bytes of header besides the audio
-	if (((uint64_t)samples.size() * bytesPerSample) > (0xFFFFFFFF - 36))
-		throw WriteError("Can't write " + name + ": over 4 GB of audio, too much for a WAV file");
+	WavFileWriter writer(path, sampleRate, numChannels, format);
 
-	auto file = std::make_unique<File>(path, Internal::FileMode::Write);
+	writer.Write(samples);
 
-	bool written = false;
-
-	try
-	{
-		written = WriteData(*file, samples, sampleRate, numChannels, format);
-
-		written &= file->Close();
-	}
-	catch (...)
-	{
-		file.reset();
-
-		RemoveFile(path);
-
-		throw;
-	}
-
-	if (!written)
-	{
-		RemoveFile(path);
-
-		throw WriteError("Can't write " + name);
-	}
+	writer.Close();
 }
 
 }

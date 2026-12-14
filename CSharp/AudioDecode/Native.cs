@@ -75,6 +75,15 @@ namespace AudioDecode
 
         [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
         internal static partial Result audiodecode_write_wav(string path, float* samples, ulong numFrames, nuint numChannels, uint sampleRate, int format);
+
+        [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial Result audiodecode_wav_writer_open(string path, nuint numChannels, uint sampleRate, int format, out nint writer);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodecode_wav_writer_write(NativeHandle writer, float* samples, nuint numFrames);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodecode_wav_writer_close(nint writer);
     }
 
     // A native object, destroyed when disposed (or finalized, if it never was)

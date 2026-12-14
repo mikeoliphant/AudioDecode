@@ -1,8 +1,8 @@
 // A quick check that the C# wrapper loads the native library and that it decodes and writes: tone.ogg and tone.mp3 (1 s,
 // 44.1 kHz stereo, a 440 Hz sine at half scale on the left, silence on the right; made with ffmpeg's libvorbis and
-// libmp3lame), a WAV this program writes by hand, WAVs written by WavWriter in each format, and missing files. CI runs
-// it on every platform against the CMake build (this project) and against the NuGet package (package.yml's smoke job
-// builds this file in a consumer project, with the tones).
+// libmp3lame), a WAV this program writes by hand, WAVs written by WavWriter in each format and by WavFileWriter, and
+// missing files. CI runs it on every platform against the CMake build (this project) and against the NuGet package
+// (package.yml's smoke job builds this file in a consumer project, with the tones).
 using AudioDecode;
 
 int failures = 0;
@@ -174,6 +174,35 @@ float[] expected24 = [0, 1 / 8388608f, -1 / 8388608f, 1234567 / 8388608f, 838860
 CheckWrite(WavSampleFormat.Int16, steps16, expected16);
 CheckWrite(WavSampleFormat.Int24, steps24, expected24);
 CheckWrite(WavSampleFormat.Float32, ogg[..(44100 * 2)], ogg[..(44100 * 2)]);
+
+// WavFileWriter: the tone written in blocks makes the same file as WavWriter.Write() does in one go
+string chunkedPath = Path.Combine(AppContext.BaseDirectory, "chunked.wav");
+
+try
+{
+    float[] tone = ogg[..(44100 * 2)];
+
+    using (var writer = new WavFileWriter(chunkedPath, 44100, 2, WavSampleFormat.Int24))
+    {
+        for (int frame = 0; frame < 44100; frame += 4000)
+            writer.Write(tone.AsSpan(frame * 2, Math.Min(4000, 44100 - frame) * 2));
+
+        Check(writer.NumFrames == 44100, "WavFileWriter counts its frames");
+
+        writer.Close();
+    }
+
+    WavWriter.Write(wavPath, tone, 44100, 2, WavSampleFormat.Int24);
+
+    Check(File.ReadAllBytes(chunkedPath).AsSpan().SequenceEqual(File.ReadAllBytes(wavPath)), "WavFileWriter's file is WavWriter.Write()'s");
+
+    ReadBack(chunkedPath, WavSampleFormat.Int24, 44100);
+}
+finally
+{
+    File.Delete(chunkedPath);
+    File.Delete(wavPath);
+}
 
 // A WAV that can't be written: in a folder that doesn't exist
 try

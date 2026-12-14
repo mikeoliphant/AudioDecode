@@ -15,6 +15,11 @@ struct AudioDecodeDecoder
 	std::unique_ptr<AudioDecode::Decoder> Decoder;
 };
 
+struct AudioDecodeWavWriter
+{
+	std::unique_ptr<AudioDecode::WavFileWriter> Writer;
+};
+
 namespace
 {
 
@@ -65,6 +70,33 @@ AudioDecodeResult Guard(Action&& action)
 	}
 }
 
+// The C API's sample format as the library's; false if it isn't one
+bool ToSampleFormat(AudioDecodeWavSampleFormat format, AudioDecode::WavSampleFormat& sampleFormat)
+{
+	switch (format)
+	{
+		case AUDIODECODE_WAV_INT16:
+			sampleFormat = AudioDecode::WavSampleFormat::Int16;
+			return true;
+
+		case AUDIODECODE_WAV_INT24:
+			sampleFormat = AudioDecode::WavSampleFormat::Int24;
+			return true;
+
+		case AUDIODECODE_WAV_FLOAT32:
+			sampleFormat = AudioDecode::WavSampleFormat::Float32;
+			return true;
+	}
+
+	return false;
+}
+
+// A UTF-8 path, widened on Windows by std::filesystem
+std::filesystem::path ToPath(const char* path)
+{
+	return std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t*>(path)));
+}
+
 }
 
 extern "C"
@@ -92,12 +124,9 @@ AUDIODECODE_CAPI AudioDecodeResult audiodecode_open(const char* path, AudioDecod
 
 	return Guard([&]
 	{
-		// UTF-8, widened on Windows by std::filesystem
-		std::filesystem::path filePath(std::u8string_view(reinterpret_cast<const char8_t*>(path)));
-
 		auto handle = std::make_unique<AudioDecodeDecoder>();
 
-		handle->Decoder = AudioDecode::Decoder::Open(filePath);
+		handle->Decoder = AudioDecode::Decoder::Open(ToPath(path));
 
 		*decoder = handle.release();
 
@@ -192,32 +221,78 @@ AUDIODECODE_CAPI AudioDecodeResult audiodecode_write_wav(const char* path, const
 
 	AudioDecode::WavSampleFormat sampleFormat;
 
-	switch (format)
-	{
-		case AUDIODECODE_WAV_INT16:
-			sampleFormat = AudioDecode::WavSampleFormat::Int16;
-			break;
-
-		case AUDIODECODE_WAV_INT24:
-			sampleFormat = AudioDecode::WavSampleFormat::Int24;
-			break;
-
-		case AUDIODECODE_WAV_FLOAT32:
-			sampleFormat = AudioDecode::WavSampleFormat::Float32;
-			break;
-
-		default:
-			return Fail(AUDIODECODE_INVALID_ARGUMENT, "Unknown WAV sample format");
-	}
+	if (!ToSampleFormat(format, sampleFormat))
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "Unknown WAV sample format");
 
 	return Guard([&]
 	{
-		std::filesystem::path filePath(std::u8string_view(reinterpret_cast<const char8_t*>(path)));
-
 		size_t numSamples = (size_t)numFrames * numChannels;
 
-		AudioDecode::WriteWav(filePath, std::span<const float>(samples, numSamples), sampleRate, numChannels,
+		AudioDecode::WriteWav(ToPath(path), std::span<const float>(samples, numSamples), sampleRate, numChannels,
 			sampleFormat);
+
+		return AUDIODECODE_OK;
+	});
+}
+
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_wav_writer_open(const char* path, size_t numChannels,
+	uint32_t sampleRate, AudioDecodeWavSampleFormat format, AudioDecodeWavWriter** writer)
+{
+	if (writer == nullptr)
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "No writer pointer");
+
+	*writer = nullptr;
+
+	if (path == nullptr)
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "No path");
+
+	AudioDecode::WavSampleFormat sampleFormat;
+
+	if (!ToSampleFormat(format, sampleFormat))
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "Unknown WAV sample format");
+
+	return Guard([&]
+	{
+		auto handle = std::make_unique<AudioDecodeWavWriter>();
+
+		handle->Writer = std::make_unique<AudioDecode::WavFileWriter>(ToPath(path), sampleRate, numChannels,
+			sampleFormat);
+
+		*writer = handle.release();
+
+		return AUDIODECODE_OK;
+	});
+}
+
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_wav_writer_write(AudioDecodeWavWriter* writer, const float* samples,
+	size_t numFrames)
+{
+	if ((samples == nullptr) && (numFrames > 0))
+		return Fail(AUDIODECODE_INVALID_ARGUMENT, "No samples");
+
+	return Guard([&]
+	{
+		size_t numChannels = writer->Writer->GetNumChannels();
+
+		if (numFrames > (SIZE_MAX / numChannels))
+			return Fail(AUDIODECODE_INVALID_ARGUMENT, "Too many frames");
+
+		writer->Writer->Write(std::span<const float>(samples, numFrames * numChannels));
+
+		return AUDIODECODE_OK;
+	});
+}
+
+AUDIODECODE_CAPI AudioDecodeResult audiodecode_wav_writer_close(AudioDecodeWavWriter* writer)
+{
+	if (writer == nullptr)
+		return AUDIODECODE_OK;
+
+	std::unique_ptr<AudioDecodeWavWriter> handle(writer);
+
+	return Guard([&]
+	{
+		handle->Writer->Close();
 
 		return AUDIODECODE_OK;
 	});
