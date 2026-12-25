@@ -138,7 +138,7 @@ using (var writer = new WavFileWriter("out.wav", 48000, 2, WavSampleFormat.Int24
 A file that can't be written throws an `IOException`.
 
 From NuGet, reference the `AudioDecode` package: it carries the native library for Windows x64, Linux x64 and Linux
-arm64 (glibc 2.35 or newer) and macOS arm64 (11.0 or newer), and .NET picks the platform's. To build from source
+arm64 (glibc 2.35 or newer) and macOS arm64 and x64 (11.0 or newer), and .NET picks the platform's. To build from source
 instead (a project reference to `CSharp/AudioDecode/AudioDecode.csproj`), build the C++ project first: the C# project
 copies the native library from `build/bin/` (or from `AudioDecodeNativeDir`).
 

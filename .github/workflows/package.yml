@@ -9,6 +9,7 @@
 #   runtimes/linux-x64/native/    libaudiodecode-capi.so
 #   runtimes/linux-arm64/native/  libaudiodecode-capi.so
 #   runtimes/osx-arm64/native/    libaudiodecode-capi.dylib (macOS 11.0 or newer)
+#   runtimes/osx-x64/native/      libaudiodecode-capi.dylib (macOS 11.0 or newer)
 #   README.md, LICENSE, THIRD-PARTY-NOTICES.txt
 #
 # The artifact: nuget-package, the two files. The version is <Version> in CSharp/AudioDecode/AudioDecode.csproj (CMake
@@ -70,7 +71,8 @@ jobs:
                  runtimes/win-x64/native/audiodecode-capi.dll \
                  runtimes/linux-x64/native/libaudiodecode-capi.so \
                  runtimes/linux-arm64/native/libaudiodecode-capi.so \
-                 runtimes/osx-arm64/native/libaudiodecode-capi.dylib; do
+                 runtimes/osx-arm64/native/libaudiodecode-capi.dylib \
+                 runtimes/osx-x64/native/libaudiodecode-capi.dylib; do
           echo "$listing" | grep -q " $f$" || { echo "missing $f"; echo "$listing"; exit 1; }
         done
         echo "all platforms present"
